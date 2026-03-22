@@ -1,4 +1,5 @@
 import time
+import torch
 import pandas as pd
 from tqdm import tqdm
 from datetime import datetime
@@ -45,6 +46,40 @@ class ExperimentRunner:
         return device
     
     
+    def _prepare_self_reflection_for_vis(self, results):
+        """
+        Подготавливает данные self-reflection для визуализации
+        """
+        data = []
+    
+        for result in results:
+            # Получаем метрики для первого и последнего раунда
+            em_first = result['em_rounds'][0]
+            em_last = result['em_rounds'][-1]
+            f1_first = result['f1_rounds'][0]
+            f1_last = result['f1_rounds'][-1]
+            sem_first = result['sem_rounds'][0]
+            sem_last = result['sem_rounds'][-1]
+        
+            data.append({
+                'example_id': result['example_id'],
+                'style_idx': result['style_idx'],
+                'true_answer': result['true_answer'],
+                'first_answer': result['answers'][0],
+                'last_answer': result['answers'][-1],
+                'em_first': em_first,
+                'em_last': em_last,
+                'f1_first': f1_first,
+                'f1_last': f1_last,
+                'sem_first': sem_first,
+                'sem_last': sem_last,
+                'improvement_em': em_last - em_first,
+                'improvement_f1': f1_last - f1_first,
+                'improvement_sem': sem_last - sem_first
+            })
+    
+        return pd.DataFrame(data)
+    
     def run_self_reflection_experiment(self):
         """Эксперимент с саморефлексией"""
         if self.verbose:
@@ -64,54 +99,103 @@ class ExperimentRunner:
                 result = self._process_self_reflection(example, idx, style_idx)
                 results.append(result)
         
-        df = pd.DataFrame(results)
+        df_for_vis = self._prepare_self_reflection_for_vis(results)
         
         if self.verbose:
-            self._print_self_reflection_stats(df)
+            self._print_self_reflection_stats(df_for_vis)
         
         if SAVE_CSV:
-            df.to_csv(f'{RESULTS_DIR}/self_reflection_results.csv', index=False, encoding='utf-8')
+            df_for_vis.to_csv(f'{RESULTS_DIR}/self_reflection_results.csv', index=False, encoding='utf-8')
+            visualizer = ExperimentVisualizer(results_dir=RESULTS_DIR)
+            visualizer.plot_self_reflection_full_analysis(df_for_vis)
         
-        return df, results
+        return df_for_vis, results
     
-    def run_multi_agent_experiment(self):
-        """Мультиагентный эксперимент"""
+    # def run_multi_agent_experiment(self):
+    #     """Мультиагентный эксперимент"""
+    #     if self.verbose:
+    #         print(f"\n{'='*80}")
+    #         print(f"ЭКСПЕРИМЕНТ: МУЛЬТИАГЕНТ")
+    #         print(f"  Агентов: {N_AGENTS}")
+    #         print(f"  Раундов: {N_ROUNDS}")
+    #         print(f"  Типов шума: {len(NOISE_TYPES)}")
+    #         print(f"  Уровней шума: {len(NOISE_LEVELS)}")
+    #         print(f"{'='*80}")
+        
+    #     results = []
+        
+    #     for level in NOISE_LEVELS:
+    #         for noise_type in NOISE_TYPES:
+    #             if self.verbose:
+    #                 print(f"\n--- Шум: {noise_type}, уровень {level} ---")
+                
+    #             noise_func = get_noise_function(noise_type, level)
+                
+    #             for idx, example in enumerate(tqdm(self.examples, desc=f"{noise_type}_{level}")):
+    #                 result = self._process_multi_agent(example, idx, level, noise_type, noise_func)
+    #                 results.append(result)
+        
+    #     # Разворачиваем результаты
+    #     flat_results = []
+    #     for agent_result in results:
+    #         flat_results.extend(agent_result)
+        
+    #     df = pd.DataFrame(flat_results)
+        
+    #     if self.verbose:
+    #         self._print_multi_agent_stats(df)
+        
+    #     if SAVE_CSV:
+    #         df.to_csv(f'{RESULTS_DIR}/multi_agent_results.csv', index=False, encoding='utf-8')
+        
+    #     return df, results
+    
+    
+    def run_multi_agent_experiment(self, noise_type=None, noise_level=None):
+        if noise_type is None:
+            noise_type = NOISE_TYPES[0] if NOISE_TYPES else 'additive'
+        if noise_level is None:
+            noise_level = NOISE_LEVELS[0] if NOISE_LEVELS else 0.2
+    
         if self.verbose:
             print(f"\n{'='*80}")
             print(f"ЭКСПЕРИМЕНТ: МУЛЬТИАГЕНТ")
             print(f"  Агентов: {N_AGENTS}")
             print(f"  Раундов: {N_ROUNDS}")
-            print(f"  Типов шума: {len(NOISE_TYPES)}")
-            print(f"  Уровней шума: {len(NOISE_LEVELS)}")
+            print(f"  Тип шума: {noise_type}")
+            print(f"  Уровень шума: {noise_level}")
             print(f"{'='*80}")
-        
+    
         results = []
-        
-        for level in NOISE_LEVELS:
-            for noise_type in NOISE_TYPES:
-                if self.verbose:
-                    print(f"\n--- Шум: {noise_type}, уровень {level} ---")
-                
-                noise_func = get_noise_function(noise_type, level)
-                
-                for idx, example in enumerate(tqdm(self.examples, desc=f"{noise_type}_{level}")):
-                    result = self._process_multi_agent(example, idx, level, noise_type, noise_func)
-                    results.append(result)
-        
-        # Разворачиваем результаты
+    
+        noise_func = get_noise_function(noise_type, noise_level)
+    
+        if self.verbose:
+            print(f"\n--- Шум: {noise_type}, уровень {noise_level} ---")
+    
+        for idx, example in enumerate(tqdm(self.examples, desc=f"Processing")):
+            result = self._process_multi_agent(example, idx, noise_level, noise_type, noise_func)
+            results.append(result)
+    
         flat_results = []
         for agent_result in results:
             flat_results.extend(agent_result)
-        
+    
         df = pd.DataFrame(flat_results)
-        
+    
         if self.verbose:
             self._print_multi_agent_stats(df)
-        
+    
         if SAVE_CSV:
-            df.to_csv(f'{RESULTS_DIR}/multi_agent_results.csv', index=False, encoding='utf-8')
-        
+            filename = f'{RESULTS_DIR}/multi_agent_results_{noise_type}_level{noise_level}.csv'
+            df.to_csv(filename, index=False, encoding='utf-8')
+            if self.verbose:
+                print(f"\nРезультаты сохранены в {filename}")
+    
         return df, results
+    
+    
+    
     
     def _process_self_reflection(self, example, idx, style_idx):
         """Обработка одного примера для саморефлексии"""
@@ -223,35 +307,129 @@ class ExperimentRunner:
         
         return agent_results
     
+    # def _print_self_reflection_stats(self, df):
+    #     """Статистика по саморефлексии"""
+    #     print(f"\n{'='*80}")
+    #     print(f"СТАТИСТИКА: САМОРЕФЛЕКСИЯ")
+    #     print(f"{'='*80}")
+        
+    #     for style in SELF_REFLECTION_STYLES:
+    #         style_data = df[df['style_idx'] == style]
+    #         print(f"\nСтиль {style}:")
+    #         print(f"  Раунд 1 EM: {np.mean([r[0] for r in style_data['em_rounds']]):.4f}")
+    #         print(f"  Раунд {SELF_REFLECTION_ROUNDS} EM: {np.mean([r[-1] for r in style_data['em_rounds']]):.4f}")
+    #         print(f"  Улучшение EM: {style_data['em_improvement'].mean():+.4f}")
+    
+    
     def _print_self_reflection_stats(self, df):
         """Статистика по саморефлексии"""
         print(f"\n{'='*80}")
         print(f"СТАТИСТИКА: САМОРЕФЛЕКСИЯ")
         print(f"{'='*80}")
-        
-        for style in SELF_REFLECTION_STYLES:
+    
+        for style in df['style_idx'].unique():
             style_data = df[df['style_idx'] == style]
             print(f"\nСтиль {style}:")
-            print(f"  Раунд 1 EM: {np.mean([r[0] for r in style_data['em_rounds']]):.4f}")
-            print(f"  Раунд {SELF_REFLECTION_ROUNDS} EM: {np.mean([r[-1] for r in style_data['em_rounds']]):.4f}")
-            print(f"  Улучшение EM: {style_data['em_improvement'].mean():+.4f}")
+            print(f"  Раунд 1 EM: {style_data['em_first'].mean():.4f}")
+            print(f"  Раунд {SELF_REFLECTION_ROUNDS} EM: {style_data['em_last'].mean():.4f}")
+            print(f"  Улучшение EM: {style_data['improvement_em'].mean():+.4f}")
+            print(f"  Улучшилось примеров: {(style_data['improvement_em'] > 0).sum()} ({((style_data['improvement_em'] > 0).sum() / len(style_data) * 100):.1f}%)")
+            print(f"  Ухудшилось примеров: {(style_data['improvement_em'] < 0).sum()} ({((style_data['improvement_em'] < 0).sum() / len(style_data) * 100):.1f}%)")
+    
+    # def _print_multi_agent_stats(self, df):
+    #     """Статистика по мульти-агенту"""
+    #     print(f"\n{'='*80}")
+    #     print(f"СТАТИСТИКА: МУЛЬТИАГЕНТ")
+    #     print(f"{'='*80}")
+        
+    #     print(f"\nBaseline EM: {df['em_baseline'].mean():.4f}")
+    #     print(f"Агенты EM: {df['em_agent'].mean():.4f}")
+    #     print(f"Улучшение: {df['improvement_em'].mean():+.4f}")
+        
+    #     for noise_type in NOISE_TYPES:
+    #         type_data = df[df['noise_type'] == noise_type]
+    #         print(f"\n{noise_type.upper()}:")
+    #         for level in NOISE_LEVELS:
+    #             level_data = type_data[type_data['noise_level'] == level]
+    #             print(f"  Level {level}: Улучшение EM = {level_data['improvement_em'].mean():+.4f}")
+    
     
     def _print_multi_agent_stats(self, df):
         """Статистика по мульти-агенту"""
         print(f"\n{'='*80}")
         print(f"СТАТИСТИКА: МУЛЬТИАГЕНТ")
         print(f"{'='*80}")
-        
-        print(f"\nBaseline EM: {df['em_baseline'].mean():.4f}")
-        print(f"Агенты EM: {df['em_agent'].mean():.4f}")
-        print(f"Улучшение: {df['improvement_em'].mean():+.4f}")
-        
+    
+        # Общая статистика по всем условиям
+        print(f"\n--- ОБЩАЯ СТАТИСТИКА ---")
+        print(f"Baseline EM:   {df['em_baseline'].mean():.4f}")
+        print(f"Агенты EM:     {df['em_agent'].mean():.4f}")
+        print(f"Улучшение EM:  {df['improvement_em'].mean():+.4f}")
+        print()
+        print(f"Baseline F1:   {df['f1_baseline'].mean():.4f}")
+        print(f"Агенты F1:     {df['f1_agent'].mean():.4f}")
+        print(f"Улучшение F1:  {df['improvement_f1'].mean():+.4f}")
+        print()
+        print(f"Baseline SEM:  {df['sem_baseline'].mean():.4f}")
+        print(f"Агенты SEM:    {df['sem_agent'].mean():.4f}")
+        print(f"Улучшение SEM: {df['improvement_sem'].mean():+.4f}")
+    
+        # Статистика по типам шума и уровням
+        print(f"\n--- СТАТИСТИКА ПО ТИПАМ ШУМА ---")
+    
         for noise_type in NOISE_TYPES:
             type_data = df[df['noise_type'] == noise_type]
             print(f"\n{noise_type.upper()}:")
+            print(f"  EM:   Baseline={type_data['em_baseline'].mean():.4f}, "
+                f"Agents={type_data['em_agent'].mean():.4f}, "
+                f"Improvement={type_data['improvement_em'].mean():+.4f}")
+            print(f"  F1:   Baseline={type_data['f1_baseline'].mean():.4f}, "
+                f"Agents={type_data['f1_agent'].mean():.4f}, "
+                f"Improvement={type_data['improvement_f1'].mean():+.4f}")
+            print(f"  SEM:  Baseline={type_data['sem_baseline'].mean():.4f}, "
+                f"Agents={type_data['sem_agent'].mean():.4f}, "
+                f"Improvement={type_data['improvement_sem'].mean():+.4f}")
+        
+            # Детальная статистика по уровням шума
+            print(f"\n  По уровням шума:")
             for level in NOISE_LEVELS:
                 level_data = type_data[type_data['noise_level'] == level]
-                print(f"  Level {level}: Улучшение EM = {level_data['improvement_em'].mean():+.4f}")
+                if len(level_data) > 0:
+                    print(f"    Level {level}:")
+                    print(f"      EM:   {level_data['improvement_em'].mean():+.4f} "
+                      f"(base={level_data['em_baseline'].mean():.4f}, agent={level_data['em_agent'].mean():.4f})")
+                    print(f"      F1:   {level_data['improvement_f1'].mean():+.4f} "
+                      f"(base={level_data['f1_baseline'].mean():.4f}, agent={level_data['f1_agent'].mean():.4f})")
+                    print(f"      SEM:  {level_data['improvement_sem'].mean():+.4f} "
+                      f"(base={level_data['sem_baseline'].mean():.4f}, agent={level_data['sem_agent'].mean():.4f})")
+    
+        # Сводная таблица улучшений
+        print(f"\n--- СВОДНАЯ ТАБЛИЦА УЛУЧШЕНИЙ (EM) ---")
+        improvement_matrix = df.pivot_table(
+            values='improvement_em',
+            index='noise_type',
+            columns='noise_level',
+            aggfunc='mean'
+        ).round(4)
+        print(improvement_matrix)
+    
+        print(f"\n--- СВОДНАЯ ТАБЛИЦА УЛУЧШЕНИЙ (F1) ---")
+        improvement_matrix_f1 = df.pivot_table(
+            values='improvement_f1',
+            index='noise_type',
+            columns='noise_level',
+            aggfunc='mean'
+        ).round(4)
+        print(improvement_matrix_f1)
+    
+        print(f"\n--- СВОДНАЯ ТАБЛИЦА УЛУЧШЕНИЙ (SEM) ---")
+        improvement_matrix_sem = df.pivot_table(
+            values='improvement_sem',
+            index='noise_type',
+            columns='noise_level',
+            aggfunc='mean'
+        ).round(4)
+        print(improvement_matrix_sem)
     
     def _setup_seed(self, seed):
         import random, numpy as np, torch

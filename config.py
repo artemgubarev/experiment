@@ -7,7 +7,7 @@ import numpy as np
 # ============================================================
 
 # Датасет
-N_EXAMPLES = 10
+N_EXAMPLES = 75
 SEED = 42
 MAX_CONTEXT_LEN = 1500
 MAX_ANSWER_LEN = 100
@@ -18,7 +18,7 @@ SEMANTIC_MODEL_NAME = 'intfloat/multilingual-e5-small'
 MAX_NEW_TOKENS = 50
 
 # GPU
-GPU_DEVICE_ID = 5
+GPU_DEVICE_ID = 1
 
 # ============================================================
 # ГИПЕРПАРАМЕТРЫ ЭКСПЕРИМЕНТОВ
@@ -32,8 +32,8 @@ SELF_REFLECTION_STYLES = [0, 1, 2, 3, 4]  # Какие стили промпто
 
 # --- Multi-Agent ---
 MULTI_AGENT_ENABLED = True
-N_AGENTS = 3  # Количество агентов
-N_ROUNDS = 2  # Количество раундов коммуникации
+N_AGENTS = 4  # Количество агентов
+N_ROUNDS = 3  # Количество раундов коммуникации
 NOISE_LEVELS = [0.2, 0.5, 0.8]  # Уровни шума
 NOISE_TYPES = ['additive', 'multiplicative', 'semantic']  # Типы шума
 
